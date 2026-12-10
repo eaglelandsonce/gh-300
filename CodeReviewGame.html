@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Jeopardy</title>
+<style>
+:root{
+--blue:#0a49a6;
+--blue-dark:#073a84;
+--gold:#ffd24a;
+--board-gap:10px;
+--card-depth:28px;
+}
+*{box-sizing:border-box}
+body{
+font-family: system-ui, Arial, sans-serif;
+display:flex;flex-direction:column;align-items:center;
+background: radial-gradient(1200px 700px at 50% -200px, #f2f6ff 0%, #e9efff 30%, #cfdafc 100%) fixed;
+margin:0; min-height:100vh;
+}
+h1{ color:#173e8c; margin:22px 0 6px; text-shadow:0 2px 0 #fff;}
+a.source{ font-size:14px; color:#334; margin-bottom:8px; text-decoration:none}
+a.source:hover{ text-decoration:underline }
+.topbar {
+width:min(1100px,95vw);
+display:flex;
+justify-content:space-between;
+align-items:center;
+gap:10px;
+margin-bottom:8px;
+}
+.btn-reset{
+padding:8px 12px; border-radius:10px; font-weight:800; cursor:pointer;
+border:2px solid #0d3a85; color:#fff; background:linear-gradient(180deg,#1362ff,#0d3a85);
+box-shadow:0 8px 18px rgba(0,0,0,.25);
+}
+.btn-reset:hover{ transform: translateY(-1px) }
+.btn-reset:active{ transform: translateY(0) }
+/* Stage + board */
+.stage{ perspective: 1200px; width:min(1100px, 95vw); visibility:hidden; }
+#game-board{
+display:grid;
+grid-template-columns: repeat(5, 1fr);
+grid-auto-rows: 120px;
+gap: var(--board-gap);
+padding: var(--board-gap);
+border-radius:18px;
+background: linear-gradient(180deg, #0e1a3a, #01060f);
+box-shadow:
+0 20px 45px rgba(0,0,0,.35),
+inset 0 0 0 4px #000;
+transform: rotateX(8deg);
+transform-origin: top center;
+}
+.category, .card{
+position:relative;
+border-radius:14px;
+user-select:none;
+transform-style: preserve-3d;
+transition: transform .2s ease, box-shadow .2s ease, filter .2s ease;
+box-shadow:
+0 var(--card-depth) calc(var(--card-depth) + 12px) rgba(0,0,0,.35),
+inset 0 0 0 1px rgba(255,255,255,.15);
+}
+.category{
+background: linear-gradient(180deg, #004fbf 0%, #003d93 60%, #003684 100%);
+color:#fff; font-weight:800; text-transform:uppercase; letter-spacing:.3px;
+display:flex; justify-content:center; align-items:center; text-align:center;
+border:1px solid #00122c;
+text-shadow:0 2px 0 rgba(0,0,0,.35);
+padding:8px;
+}
+.card{
+cursor:pointer; font-weight:900; color: var(--gold);
+background:
+radial-gradient(80% 80% at 50% 25%, rgba(255,255,255,.18), rgba(255,255,255,0) 60%),
+linear-gradient(180deg, var(--blue) 0%, var(--blue-dark) 100%);
+border:1px solid #031b3f;
+display:flex; justify-content:center; align-items:center; text-align:center;
+font-size: clamp(16px, 2.4vw, 26px);
+text-shadow: 0 2px 0 #000, 0 0 10px rgba(255,210,74,.35);
+padding:10px;
+}
+.card.tilt:hover{
+transform: translateZ(10px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));
+box-shadow:
+0 24px 48px rgba(0,0,0,.4),
+0 0 24px rgba(255,210,74,.15),
+inset 0 0 0 1px rgba(255,255,255,.18);
+filter: saturate(1.1);
+}
+.card:active{ transform: translateZ(0) scale(.985); box-shadow: 0 12px 18px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.12); }
+.card.disabled{ cursor:default; color:#bfc7da; background: linear-gradient(180deg,#6b7aa6,#4e5b85); text-shadow:none; filter:grayscale(.2) brightness(.92); }
+#question-display{ width:min(1000px, 92vw); text-align:center; margin:16px 0 6px; }
+#question-display h2{ margin:8px 0 6px; color:#0d2b6f }
+#question-display p { font-size: 22px; line-height: 1.4; }
+#score{ font-size:24px; font-weight:800; color:#0d2b6f; margin:0 0 8px 0 }
+.answer-container{ display:flex; justify-content:center; flex-wrap:wrap; gap:10px; margin-top:14px }
+.answer-btn{
+margin:0; padding:10px 16px; font-size:18px; cursor:pointer;
+border:2px solid #0d3a85; border-radius:10px; font-weight:800; color:#fff;
+background: linear-gradient(180deg,#1362ff,#0d3a85);
+box-shadow: 0 8px 18px rgba(0,0,0,.25);
+transition: transform .12s ease, box-shadow .12s ease, filter .12s ease;
+}
+.answer-btn:hover{ transform: translateY(-2px); box-shadow:0 12px 26px rgba(0,0,0,.28) }
+.answer-btn:active{ transform: translateY(0); box-shadow:0 8px 18px rgba(0,0,0,.25) }
+.answer-btn.disabled{ background:#aab4cc; color:#445; cursor:not-allowed; border-color:#889 }
+.feedback{ margin-top:10px; font-size:18px; font-weight:800 }
+.dd-overlay{
+position: fixed; inset:0; display:none; align-items:center; justify-content:center;
+z-index: 9999; pointer-events:none;
+background: radial-gradient(60% 60% at 50% 50%, rgba(255,255,255,.08), rgba(0,0,0,.7));
+}
+.dd-overlay.active{ animation: dd-bg 1.2s ease-in-out 2; }
+.dd-text{
+font-size: clamp(40px, 7vw, 120px);
+font-weight: 900; color:#ffe17a; letter-spacing:2px;
+text-shadow:
+0 0 12px rgba(255,225,122,.9),
+0 0 40px rgba(255,225,122,.6),
+0 6px 0 #000;
+animation: flash 1.2s steps(2, jump-none) 2, wobble .9s ease-in-out 2;
+}
+@keyframes flash{ 0%,49%{opacity:1;filter:drop-shadow(0 0 24px rgba(255,225,122,.85));} 50%,100%{opacity:0;filter:none;} }
+@keyframes wobble{ 0%{transform:scale(1) rotate(0)} 50%{transform:scale(1.06) rotate(-2deg)} 100%{transform:scale(1) rotate(0)} }
+@keyframes dd-bg{ 0%{background: radial-gradient(40% 40% at 50% 50%, rgba(255,255,255,.12), rgba(0,0,0,.9));} 100%{background: radial-gradient(60% 60% at 50% 50%, rgba(255,255,255,.08), rgba(0,0,0,.7));} }
+.flash-ring{ position:absolute; inset:-3px; border-radius:14px; pointer-events:none; box-shadow:0 0 0 3px rgba(255,225,122,.95), 0 0 30px 6px rgba(255,225,122,.6); animation: ring 1.2s ease-in-out 2; }
+@keyframes ring{ 0%{opacity:1;transform:scale(1)} 50%{opacity:.1;transform:scale(.96)} 100%{opacity:1;transform:scale(1)} }
+.daily-double-banner{ color:#b30000; font-weight:900; font-size:22px; margin:8px 0 }
+#review{
+width:min(1000px, 92vw);
+margin:14px 0 24px 0;
+padding:12px;
+background:#fff;
+border:1px solid #ccd3e0;
+border-radius:12px;
+box-shadow:0 6px 20px rgba(0,0,0,.08);
+}
+#review h3{ margin:0 0 8px 0; color:#0d2b6f }
+.missed{ margin:8px 0; text-align:left }
+.missed .q{ font-weight:700 }
+.missed .a{ margin-left:8px }
+/* Google-inspired classroom theme */
+:root{--blue:#4285f4;--blue-dark:#1967d2;--gold:#fff;--card-depth:28px}
+body{background:#f8fafd;color:#202124;border-top:6px solid transparent;border-image:linear-gradient(90deg,#4285f4 25%,#ea4335 25%,#ea4335 50%,#fbbc04 50%,#fbbc04 75%,#34a853 75%) 1;padding:0 0 28px}
+h1{font-size:clamp(26px,4vw,42px);color:#202124;letter-spacing:-1px;text-shadow:none;text-align:center;padding:0 14px;margin:22px 0 8px}
+a.source{color:#1967d2;font-size:15px}.instructions{color:#5f6368;text-align:center;font-size:14px;margin:8px 20px 20px;line-height:1.6}
+.topbar{background:white;border:1px solid #dadce0;padding:14px 18px;border-radius:16px;flex-wrap:wrap;margin-bottom:16px}#team-scores{line-height:1.8}#progress{font-size:13px;color:#5f6368}
+.btn-reset,.answer-btn{background:#1967d2;border:0;box-shadow:none;border-radius:8px}.btn-reset:hover,.answer-btn:hover{background:#185abc;box-shadow:0 2px 6px #20212426}
+.stage{perspective:1200px}#game-board{transform:rotateX(8deg);transform-origin:top center;background:linear-gradient(180deg,#e8f0fe,#c5d5ee);box-shadow:0 20px 45px rgba(32,33,36,.3),inset 0 0 0 4px #d2e3fc;border:1px solid #dadce0;grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:86px repeat(3,95px);grid-auto-rows:auto;padding:14px;gap:12px}
+.category,.card{box-shadow:0 var(--card-depth) calc(var(--card-depth) + 12px) rgba(32,33,36,.28),inset 0 0 0 1px rgba(255,255,255,.3);border-radius:14px;transform-style:preserve-3d}.category{background:#e8f0fe;color:#174ea6;border:0;border-top:4px solid #4285f4;text-transform:none;font-size:16px;letter-spacing:0}
+.category:nth-child(2){background:#fce8e6;color:#a50e0e;border-color:#ea4335}.category:nth-child(3){background:#fef7e0;color:#785400;border-color:#fbbc04}.category:nth-child(4){background:#e6f4ea;color:#137333;border-color:#34a853}
+.card{background:radial-gradient(80% 80% at 50% 25%,rgba(255,255,255,.22),transparent 60%),linear-gradient(180deg,#4285f4,#1967d2);border:1px solid #174ea6;text-shadow:0 2px 0 rgba(0,0,0,.35);color:#fff;font-size:30px;font-family:inherit}.card.tilt:hover{transform:translateZ(10px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));box-shadow:0 24px 48px rgba(32,33,36,.4),0 0 24px rgba(66,133,244,.25),inset 0 0 0 1px rgba(255,255,255,.3);filter:saturate(1.1)}.card.tilt:active{transform:translateZ(0) scale(.985);box-shadow:0 12px 18px rgba(32,33,36,.3)}.card.disabled{background:linear-gradient(180deg,#eef0f3,#dadce0);color:#80868b;filter:none;text-shadow:none;box-shadow:0 6px 14px rgba(32,33,36,.15)}.card.disabled:hover{transform:none;box-shadow:none}
+#question-display{background:white;border:1px solid #dadce0;border-radius:16px;padding:16px 24px;scroll-margin-top:16px;margin-top:22px}#question-display h2{color:#174ea6;font-size:22px}#question-display p{font-size:21px} .answer-container{display:grid;grid-template-columns:1fr;text-align:left}.answer-btn{text-align:left;font-weight:500;line-height:1.45;padding:14px 18px;font-size:18px}.answer-btn.disabled{background:#eef0f3;color:#5f6368;border:0}#question-display .explanation{font-size:17px;color:#3c4043;line-height:1.6}#question-display .slide-source{font-size:13px;color:#5f6368}.next-btn{display:block;margin:18px auto 0}.daily-double-banner{color:#a50e0e}.dd-overlay.active,.dd-text{animation:none}.dd-text{color:#fbbc04;text-shadow:none}
+button:focus-visible,a:focus-visible{outline:3px solid #202124;outline-offset:4px}
+@media(max-width:650px){#game-board{gap:5px;padding:7px;grid-template-rows:100px repeat(3,70px)}.category{font-size:11px;padding:3px;overflow-wrap:anywhere}.card{font-size:22px}.topbar{padding:10px}#question-display{padding:12px}#question-display p{font-size:18px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+.stage{visibility:visible}.category,.answer-btn,#question-display,#review{overflow-wrap:anywhere}#game-board{grid-template-rows:minmax(86px,auto) repeat(3,clamp(58px,9vw,95px))}.answer-btn:disabled{opacity:.75;cursor:default}</style>
+</head>
+<body>
+<h1>Jeopardy</h1>
+<a id="source" class="source" target="_blank" rel="noopener noreferrer">GH-300 · Module 1 · Responsible AI with GitHub Copilot</a>
+<p class="instructions">15 questions · Two teams · Correct: add the value · Incorrect: subtract it · Two hidden Daily Doubles at 2× value</p>
+<div class="topbar">
+<div id="team-scores">
+<span id="team1-label" style="font-weight:800;color:#0d2b6f;">Team 1</span>: <span id="score1">0</span>
+&nbsp;|&nbsp;
+<span id="team2-label" style="font-weight:800;color:#b00020;">Team 2</span>: <span id="score2">0</span>
+&nbsp;|&nbsp;
+<span id="turn-indicator" style="font-weight:700;">Team 1's Turn</span>
+</div>
+<span id="progress">0 / 15 answered</span>
+<button class="btn-reset" id="reset-btn" title="Start a fresh round">Reset Game</button>
+</div>
+<div class="stage">
+<div id="game-board">
+<!-- cards injected -->
+</div>
+</div>
+<div id="question-display" aria-live="polite"><p>Team 1, choose a category and value. Discuss your choice before revealing the answer.</p></div>
+<div id="review" style="display:none;"></div>
+<script type="application/json" id="game-data">{"title":"Copilot Code Review Showdown","source_url":"https://chatgpt.com/library?file_id=libfile_2fef6f7c6f4c8191baec23dc012def32\u0026account_id=personal","categories":[{"name":"Fairness","questions":[{"prompt":"Which design goal most directly addresses fairness?","answers":["Comparable treatment for similarly situated people","Consistent response times under load","Clear explanations for individual decisions"],"correct":0,"explanation":"Fairness asks whether comparable people experience different outcomes."},{"prompt":"A Copilot-assisted r\u00e9sum\u00e9 screener is 92% accurate overall. What could that figure hide?","answers":["One group of equally qualified candidates is rejected more often","The team has collected more examples than planned","The review log records each decision twice"],"correct":0,"explanation":"An overall average can conceal a pattern of unequal treatment. Compare outcomes among similarly qualified candidates."},{"prompt":"A membership tool gives two otherwise identical applicants different discounts when only their names change. What should the reviewer do first?","answers":["Trace why the name changes the discount before approving the code","Document the discount formula and release it","Repeat the test using only the applicant who got the discount"],"correct":0,"explanation":"The paired test isolates a difference unrelated to eligibility. Trace the decision before allowing it to affect members."}]},{"name":"Reliability \u0026 Safety","questions":[{"prompt":"What does reliability mean for a Copilot-assisted feature?","answers":["It behaves consistently as intended","Its decisions are easy to explain","Its inputs are anonymized"],"correct":0,"explanation":"Reliability concerns how the feature actually behaves across the conditions it will encounter."},{"prompt":"A generated reminder function passes its normal weekday test. What would give the team stronger evidence of reliability?","answers":["Check weekends and time-zone boundaries against expected delivery times","Ask Copilot to explain the weekday test in more detail","Count how many reminder functions use the same pattern"],"correct":0,"explanation":"A passing example establishes one case. Boundary tests check whether the intended behavior holds as conditions change."},{"prompt":"A suggested payment retry charges a customer twice after a timeout. Which test should block release until it passes?","answers":["Simulate a completed charge with a lost reply and verify exactly one charge","Send two separate purchases and verify both appear","Run a successful purchase and check the confirmation text"],"correct":0,"explanation":"A lost reply can trigger a retry after payment succeeds. The test must reproduce that condition and check the customer\u2019s actual charge count."}]},{"name":"Privacy \u0026 Security","questions":[{"prompt":"Which practice demonstrates data minimization?","answers":["Collect only the fields the feature needs","Encrypt every field the form can collect","Keep all fields but restrict staff access"],"correct":0,"explanation":"Minimization starts with deciding what to collect. Encryption and access restrictions protect data already held."},{"prompt":"A bug report contains a real customer\u2019s email. The validator only needs an address in a valid format. Which example belongs in the prompt?","answers":["A made-up address that reproduces the same behavior","The original address with the customer\u2019s name removed from the report","The original address with a request to omit it from the answer"],"correct":0,"explanation":"A synthetic example preserves the test condition while keeping the customer\u2019s address out of the prompt."},{"prompt":"A suggested feedback form asks for GPS coordinates. The team needs only a count of votes per feature. What edit best meets that goal?","answers":["Record the feature and vote, and remove location collection","Encrypt precise locations and keep them with the votes","Collect locations and hide them from the dashboard"],"correct":0,"explanation":"The tally needs no location data. Removing that field addresses the privacy risk at collection."}]},{"name":"Inclusiveness","questions":[{"prompt":"What is the goal of inclusive design?","answers":["People with diverse abilities and needs can use the system","Everyone receives exactly the same screen layout","The most common workflow takes the fewest clicks"],"correct":0,"explanation":"Inclusive design considers who can participate and which barriers keep people out."},{"prompt":"A dashboard signals failing builds only by turning a green dot red. Which change best supports inclusion?","answers":["Add a visible status word and an accessible label","Increase the size of both colored dots","Use brighter shades of red and green"],"correct":0,"explanation":"Text gives users another way to identify the build state, including people who cannot distinguish the colors."},{"prompt":"Copilot drafts a drag-only task board. A teammate uses a keyboard. Which acceptance test shows they can do the same work?","answers":["Move a task to another column using only the keyboard and verify its new position","Tab to the board title and verify it receives focus","Read the shortcut list and check that it mentions moving cards"],"correct":0,"explanation":"Reaching the board is only the first step. Completing the move proves the learner can perform the core task."}]},{"name":"Transparency \u0026 Accountability","questions":[{"prompt":"What makes an AI-assisted decision auditable?","answers":["A reviewer can trace the decision and the evidence behind it","The system produces the same answer twice","The team can deploy the feature again"],"correct":0,"explanation":"Auditability gives reviewers a record they can inspect to understand what happened."},{"prompt":"A release note says \u201cbuilt with Copilot.\u201d Which addition most improves accountability?","answers":["Identify who reviewed the change and record the basis for approval","List how many suggestions the developer accepted","List which editor the developer used"],"correct":0,"explanation":"Disclosing AI involvement adds transparency. Naming the reviewer and recording the decision makes human oversight traceable."},{"prompt":"A generated routing rule worked during testing. After launch, refund tickets start landing in Sales. What oversight would best catch and correct this?","answers":["Monitor routing errors and assign a reviewer to investigate changes","Publish the original approval record and close the review","Track total ticket volume and keep the routing rule fixed"],"correct":0,"explanation":"Monitoring detects changed behavior. A named reviewer can trace the decision and correct the rule."}]}]}</script>
+<script>
+"use strict";
+const byId = id => document.getElementById(id);
+const game = JSON.parse(byId("game-data").textContent);
+const board = byId("game-board");
+const panel = byId("question-display");
+const review = byId("review");
+document.title = document.querySelector("h1").textContent = game.title;
+const source = new URL(game.source_url);
+if (["https:", "http:"].includes(source.protocol)) byId("source").href = source.href;
+
+function add(parent, tag, text, className) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  if (className) node.className = className;
+  parent.append(node);
+  return node;
+}
+function shuffledIndices() {
+  const order = [0, 1, 2];
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return order;
+}
+let scores, team, answered, doubleTile, misses;
+function updateScores() {
+  byId("score1").textContent = scores[0];
+  byId("score2").textContent = scores[1];
+  byId("progress").textContent = answered + " / 15 answered";
+  byId("turn-indicator").textContent = answered === 15 ? "Round complete" : "Team " + (team + 1) + "'s turn";
+}
+function reset() {
+  scores = [0, 0];
+  team = answered = 0;
+  doubleTile = new Set();
+  while (doubleTile.size < 2) doubleTile.add(Math.floor(Math.random() * 15));
+  misses = [];
+  review.replaceChildren();
+  review.style.display = "none";
+  panel.textContent = "Team 1, choose a category and value. Discuss your choice before revealing the answer.";
+  board.replaceChildren();
+  for (const category of game.categories) add(board, "div", category.name, "category");
+  for (let row = 0; row < 3; row++) {
+    game.categories.forEach((category, column) => {
+      const value = 100 * (row + 1);
+      const tile = add(board, "button", "$" + value, "card tilt");
+      tile.setAttribute("aria-label", category.name + ", $" + value);
+      tile.onclick = () => openQuestion(tile, category, row, value, doubleTile.has(row * 5 + column));
+    });
+  }
+  updateScores();
+}
+function openQuestion(tile, category, row, value, doubled) {
+  for (const card of board.querySelectorAll("button")) card.disabled = true;
+  tile.className = "card disabled";
+  tile.textContent = "—";
+  panel.replaceChildren();
+  const points = doubled ? value * 2 : value;
+  if (doubled) add(panel, "div", "Daily Double! · 2× value", "daily-double-banner");
+  const heading = add(panel, "h2", category.name + " · $" + points + " · Team " + (team + 1));
+  const q = category.questions[row];
+  add(panel, "p", q.prompt);
+  const choices = add(panel, "div", "", "answer-container");
+  for (const index of shuffledIndices()) {
+    const button = add(choices, "button", q.answers[index], "answer-btn");
+    button.onclick = () => {
+      for (const choice of choices.children) choice.disabled = true;
+      const correct = index === q.correct;
+      scores[team] += correct ? points : -points;
+      add(panel, "p", (correct ? "Correct! +$" : "Incorrect. −$") + points + " for Team " + (team + 1), "feedback");
+      add(panel, "p", "Correct answer: " + q.answers[q.correct]);
+      add(panel, "p", q.explanation, "explanation");
+      if (!correct) misses.push({category: category.name, points, team, q, index});
+      team = 1 - team;
+      answered++;
+      updateScores();
+      if (answered === 15) {
+        finish();
+      } else {
+        for (const available of board.querySelectorAll(".tilt")) available.disabled = false;
+        const next = add(panel, "button", "Next question ↑", "answer-btn next-btn");
+        next.onclick = () => board.querySelector("button:enabled").focus();
+        next.focus();
+      }
+    };
+  }
+  heading.tabIndex = -1;
+  heading.focus();
+}
+function finish() {
+  review.style.display = "block";
+  const result = scores[0] === scores[1] ? "It’s a tie!" : "Team " + (scores[0] > scores[1] ? 1 : 2) + " wins!";
+  add(panel, "h2", result);
+  add(panel, "p", "Final scores · Team 1: " + scores[0] + " · Team 2: " + scores[1]);
+  add(review, "h3", misses.length ? "Questions to revisit (" + misses.length + ")" : "Perfect round!");
+  for (const {category, points, team, q, index} of misses) {
+    const item = add(review, "section", "", "missed");
+    add(item, "h4", category + " · $" + points + " · " + q.prompt);
+    add(item, "p", "Team " + (team + 1) + " chose: " + q.answers[index]);
+    add(item, "p", "Correct answer: " + q.answers[q.correct]);
+    add(item, "p", q.explanation);
+  }
+}
+byId("reset-btn").onclick = reset;
+reset();
+</script>
+</body>
+</html>
